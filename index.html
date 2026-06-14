@@ -201,13 +201,17 @@
                     <button onclick="clearQueue()" class="text-xs text-red-500 font-semibold hover:underline">Clear Sheet</button>
                 </div>
                 
-                <div class="grid grid-cols-3 gap-2">
+                <div class="grid grid-cols-2 gap-2">
                     <button onclick="addToQueue('2x2')" class="bg-white border-2 border-gray-200 p-3 rounded-xl shadow-sm hover:border-blue-400 hover:bg-blue-50 transition active:scale-[0.97] group">
                         <div class="text-sm font-black text-gray-700 group-hover:text-blue-700">2x2</div>
                         <div class="text-xl text-gray-300 group-hover:text-blue-500 font-black mt-1">+</div>
                     </button>
                     <button onclick="addToQueue('passport')" class="bg-white border-2 border-gray-200 p-3 rounded-xl shadow-sm hover:border-blue-400 hover:bg-blue-50 transition active:scale-[0.97] group">
-                        <div class="text-sm font-black text-gray-700 group-hover:text-blue-700 leading-tight">Pass<br>port</div>
+                        <div class="text-sm font-black text-gray-700 group-hover:text-blue-700 leading-tight">Passport</div>
+                        <div class="text-xl text-gray-300 group-hover:text-blue-500 font-black mt-1">+</div>
+                    </button>
+                    <button onclick="addToQueue('wallet')" class="bg-white border-2 border-gray-200 p-3 rounded-xl shadow-sm hover:border-blue-400 hover:bg-blue-50 transition active:scale-[0.97] group">
+                        <div class="text-sm font-black text-gray-700 group-hover:text-blue-700 leading-tight">Wallet (2x3)</div>
                         <div class="text-xl text-gray-300 group-hover:text-blue-500 font-black mt-1">+</div>
                     </button>
                     <button onclick="addToQueue('1x1')" class="bg-white border-2 border-gray-200 p-3 rounded-xl shadow-sm hover:border-blue-400 hover:bg-blue-50 transition active:scale-[0.97] group">
@@ -233,6 +237,7 @@
             <div id="printArea" class="print-area shadow-2xl relative transition-all duration-300">
                 <div id="grid-2x2" class="id-grid" style="grid-template-columns: repeat(3, max-content);"></div>
                 <div id="grid-passport" class="id-grid" style="grid-template-columns: repeat(3, max-content);"></div>
+                <div id="grid-wallet" class="id-grid" style="grid-template-columns: repeat(2, max-content);"></div>
                 <div id="grid-1x1" class="id-grid" style="grid-template-columns: repeat(6, max-content);"></div>
             </div>
         </div>
@@ -246,6 +251,7 @@
         const sizes = {
             '2x2': { w: 2 * pxPerInch, h: 2 * pxPerInch },
             'passport': { w: 1.77 * pxPerInch, h: 1.37 * pxPerInch }, 
+            'wallet': { w: 3 * pxPerInch, h: 2 * pxPerInch }, 
             '1x1': { w: 1 * pxPerInch, h: 1 * pxPerInch }
         };
 
@@ -314,6 +320,7 @@
             let targetGrid;
             if (type === '2x2') targetGrid = document.getElementById('grid-2x2');
             else if (type === 'passport') targetGrid = document.getElementById('grid-passport');
+            else if (type === 'wallet') targetGrid = document.getElementById('grid-wallet');
             else if (type === '1x1') targetGrid = document.getElementById('grid-1x1');
 
             const config = sizes[type];
@@ -328,7 +335,7 @@
             img.style.objectFit = 'cover';
             img.style.display = 'block';
 
-            if (type === 'passport') {
+            if (type === 'passport' || type === 'wallet') {
                 const tempImg = new Image();
                 tempImg.src = croppedImageData;
                 tempImg.onload = () => {
@@ -353,6 +360,7 @@
         function clearQueue() {
             document.getElementById('grid-2x2').innerHTML = '';
             document.getElementById('grid-passport').innerHTML = '';
+            document.getElementById('grid-wallet').innerHTML = '';
             document.getElementById('grid-1x1').innerHTML = '';
         }
 
