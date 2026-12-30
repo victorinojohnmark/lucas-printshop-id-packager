@@ -255,7 +255,7 @@
             <div id="printArea" class="print-area shadow-2xl relative transition-all duration-300">
                 <div id="grid-2x2" class="id-grid" style="grid-template-columns: repeat(3, max-content);"></div>
                 <div id="grid-passport" class="id-grid" style="grid-template-columns: repeat(3, max-content);"></div>
-                <div id="grid-wallet" class="id-grid" style="grid-template-columns: repeat(2, max-content);"></div>
+                <div id="grid-wallet" class="id-grid" style="grid-template-columns: repeat(3, max-content);"></div>
                 <div id="grid-1x1" class="id-grid" style="grid-template-columns: repeat(6, max-content);"></div>
             </div>
         </div>
@@ -274,7 +274,7 @@
         const sizes = {
             '2x2': { w: 2 * pxPerInch, h: 2 * pxPerInch },
             'passport': { w: 1.77 * pxPerInch, h: 1.37 * pxPerInch }, 
-            'wallet': { w: 3 * pxPerInch, h: 2 * pxPerInch }, 
+            'wallet': { w: 2 * pxPerInch, h: 3 * pxPerInch }, 
             '1x1': { w: 1 * pxPerInch, h: 1 * pxPerInch }
         };
 
@@ -526,7 +526,7 @@
 
         // Draws the photo to fill the exact print shape (centered), turned sideways if needed
         async function makePrintImage(photo, type) {
-            const rotate = type === 'passport' || type === 'wallet';
+            const rotate = type === 'passport';
             const shape = type === 'wallet' ? 'wallet' : 'square';
             const crop = photo.crops[shape] || photo.crops.square || photo.crops.wallet;
             const source = await loadImage(crop ? crop.image : photo.src);
