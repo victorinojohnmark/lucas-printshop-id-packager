@@ -9,7 +9,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.js"></script>
     
     <style id="printPageStyle">
-        @page { size: A4; margin: 5mm; }
+        @page { size: A4; margin: 0; }
     </style>
 
     <style>
@@ -18,46 +18,52 @@
             --border-thickness: 1px;
             --img-brightness: 100%;
             --img-contrast: 100%;
+            --page-w: 210mm;
+            --page-h: 297mm;
         }
 
-        /* Canvas Setup */
+        /* Canvas Setup: one .print-area per sheet of paper */
+        .pages {
+            display: flex;
+            flex-direction: column;
+            gap: 10mm;
+        }
+
         .print-area { 
-            width: 210mm; 
-            min-height: 297mm; 
-            padding: 10mm; 
+            width: var(--page-w); 
+            height: var(--page-h); 
+            padding: 38px; /* about 10mm; whole pixels keep the cut lines sharp in print */
             box-sizing: border-box; 
             background: white;
             display: flex;
             flex-direction: column;
             align-items: start;
-            transition: width 0.3s ease, min-height 0.3s ease;
-            transform-origin: top center;
+            overflow: hidden;
+            position: relative;
             flex-shrink: 0; 
         }
+
+        /* One big photo (8R, A4) centered on its own sheet */
+        .print-area.single {
+            padding: 0;
+            align-items: center;
+            justify-content: center;
+        }
         
-        .id-grid {
-            display: grid;
-            gap: 0;
-            border-top: var(--border-thickness) solid var(--border-color);
-            border-left: var(--border-thickness) solid var(--border-color);
-            width: max-content; 
-            margin-top: calc(var(--border-thickness) * -1); 
-            justify-content: start;
-        }
-
-        .id-grid:empty {
-            display: none;
-        }
-
+        /* Each photo has its own full border, and neighbours share one cut line */
         .border-overlap {
-            border-right: var(--border-thickness) solid var(--border-color);
-            border-bottom: var(--border-thickness) solid var(--border-color);
+            border: var(--border-thickness) solid var(--border-color);
             box-sizing: border-box; 
             display: block;
+            flex-shrink: 0;
+            max-width: none;
+            object-fit: cover;
             filter: brightness(var(--img-brightness)) contrast(var(--img-contrast));
             -webkit-user-drag: none;
             user-select: none;
         }
+
+        .border-overlap.no-cut { border: none; }
 
         .cropper-container img {
             filter: brightness(var(--img-brightness)) contrast(var(--img-contrast));
@@ -83,7 +89,7 @@
                 display: block !important;
             }
             .no-print { display: none !important; }
-            .print-workspace, .print-padding-wrapper {
+            .print-workspace, .print-padding-wrapper, .pages {
                 display: block !important;
                 padding: 0 !important;
                 margin: 0 !important;
@@ -93,14 +99,10 @@
                 min-height: 0 !important;
             }
             .print-area { 
-                margin: 0 !important; 
-                /* FIXED: We keep a 10mm padding during print to ensure the border is never cut off */
-                padding: 10mm !important; 
-                border: none !important; 
                 box-shadow: none !important; 
-                width: auto !important; 
-                min-height: auto !important; 
+                break-inside: avoid;
             }
+            .print-area + .print-area { break-before: page; }
         }
     </style>
 </head>
@@ -145,9 +147,19 @@
                     <p class="text-xs text-gray-500">Click a photo to crop it. Ticked photos are added to the sheet.</p>
                 </div>
 
-                <div class="grid grid-cols-2 gap-2">
-                    <button type="button" data-shape="square" class="shape-btn border-2 rounded-lg py-1.5 text-xs font-bold">Square crop</button>
-                    <button type="button" data-shape="wallet" class="shape-btn border-2 rounded-lg py-1.5 text-xs font-bold">Wallet crop (2x3)</button>
+                <div>
+                    <label for="cropShape" class="block text-[10px] font-bold text-gray-500 mb-1 uppercase tracking-wider">Crop for size</label>
+                    <select id="cropShape" onchange="setCropShape(this.value)" class="w-full border-gray-300 rounded-md p-1.5 text-sm bg-white shadow-sm border focus:ring-blue-500 focus:border-blue-500 cursor-pointer">
+                        <option value="square">Square (1x1, 2x2, Passport)</option>
+                        <option value="wallet">Wallet 2x3, 4R 4x6</option>
+                        <option value="free">Free size (any shape)</option>
+                        <option value="5x7">2R 2.5x3.5, 5R 5x7</option>
+                        <option value="3R">3R 3.5x5</option>
+                        <option value="6R">6R 6x8</option>
+                        <option value="8R">8R 8x10</option>
+                        <option value="A4">A4 full page</option>
+                    </select>
+                    <p class="text-xs text-gray-500 mt-1">Landscape photo? Rotate it first so it fills the print.</p>
                 </div>
 
                 <div class="h-64 bg-gray-50 rounded-lg overflow-hidden border border-dashed border-gray-300 shadow-inner">
@@ -219,6 +231,12 @@
                     <button onclick="clearQueue()" class="text-xs text-red-500 font-semibold hover:underline">Clear Sheet</button>
                 </div>
                 
+                <div class="flex items-center justify-between gap-3 bg-blue-50 border border-blue-100 rounded-lg p-3">
+                    <label for="copies" class="text-sm font-bold text-gray-700">Copies of each ticked photo</label>
+                    <input type="number" id="copies" value="1" min="1" max="100" step="1" class="w-20 border border-gray-300 rounded-md p-1.5 text-sm text-gray-800 bg-white">
+                </div>
+                <p class="text-xs text-gray-500">Different sizes? Tick a photo, set the copies, click its size. Then do the next one.</p>
+
                 <div class="grid grid-cols-2 gap-2">
                     <button onclick="addToQueue('2x2')" class="bg-white border-2 border-gray-200 p-3 rounded-xl shadow-sm hover:border-blue-400 hover:bg-blue-50 transition active:scale-[0.97] group">
                         <div class="text-sm font-black text-gray-700 group-hover:text-blue-700">2x2</div>
@@ -237,6 +255,47 @@
                         <div class="text-xl text-gray-300 group-hover:text-blue-500 font-black mt-1">+</div>
                     </button>
                 </div>
+
+                <h3 class="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Studio Sizes</h3>
+                <div class="grid grid-cols-3 gap-2">
+                    <button onclick="addToQueue('2R')" class="size-btn bg-white border-2 border-gray-200 p-2 rounded-xl shadow-sm hover:border-blue-400 hover:bg-blue-50 transition active:scale-[0.97] group">
+                        <div class="text-sm font-black text-gray-700 group-hover:text-blue-700 leading-tight">2R</div>
+                        <div class="text-xs text-gray-500">2.5x3.5 in</div>
+                    </button>
+                    <button onclick="addToQueue('3R')" class="size-btn bg-white border-2 border-gray-200 p-2 rounded-xl shadow-sm hover:border-blue-400 hover:bg-blue-50 transition active:scale-[0.97] group">
+                        <div class="text-sm font-black text-gray-700 group-hover:text-blue-700 leading-tight">3R</div>
+                        <div class="text-xs text-gray-500">3.5x5 in</div>
+                    </button>
+                    <button onclick="addToQueue('4R')" class="size-btn bg-white border-2 border-gray-200 p-2 rounded-xl shadow-sm hover:border-blue-400 hover:bg-blue-50 transition active:scale-[0.97] group">
+                        <div class="text-sm font-black text-gray-700 group-hover:text-blue-700 leading-tight">4R</div>
+                        <div class="text-xs text-gray-500">4x6 in</div>
+                    </button>
+                    <button onclick="addToQueue('5R')" class="size-btn bg-white border-2 border-gray-200 p-2 rounded-xl shadow-sm hover:border-blue-400 hover:bg-blue-50 transition active:scale-[0.97] group">
+                        <div class="text-sm font-black text-gray-700 group-hover:text-blue-700 leading-tight">5R</div>
+                        <div class="text-xs text-gray-500">5x7 in</div>
+                    </button>
+                    <button onclick="addToQueue('6R')" class="size-btn bg-white border-2 border-gray-200 p-2 rounded-xl shadow-sm hover:border-blue-400 hover:bg-blue-50 transition active:scale-[0.97] group">
+                        <div class="text-sm font-black text-gray-700 group-hover:text-blue-700 leading-tight">6R</div>
+                        <div class="text-xs text-gray-500">6x8 in</div>
+                    </button>
+                    <button onclick="addToQueue('8R')" class="size-btn bg-white border-2 border-gray-200 p-2 rounded-xl shadow-sm hover:border-blue-400 hover:bg-blue-50 transition active:scale-[0.97] group">
+                        <div class="text-sm font-black text-gray-700 group-hover:text-blue-700 leading-tight">8R</div>
+                        <div class="text-xs text-gray-500">8x10 in</div>
+                    </button>
+                    <button onclick="addToQueue('A4')" class="size-btn col-span-3 bg-white border-2 border-gray-200 p-2 rounded-xl shadow-sm hover:border-blue-400 hover:bg-blue-50 transition active:scale-[0.97] group">
+                        <div class="text-sm font-black text-gray-700 group-hover:text-blue-700 leading-tight">A4 Full Page</div>
+                        <div class="text-xs text-gray-500">210x297 mm</div>
+                    </button>
+                </div>
+
+                <h3 class="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Free Size</h3>
+                <div class="grid grid-cols-2 gap-2 items-end">
+                    <label class="text-xs text-gray-500">Width (inches)
+                        <input type="number" id="freeWidth" value="2" min="0.5" max="7.4" step="0.1" class="w-full mt-1 border border-gray-300 rounded-md p-1.5 text-sm text-gray-800">
+                    </label>
+                    <button onclick="addFreeSize()" class="bg-white border-2 border-gray-200 py-1.5 rounded-lg shadow-sm text-sm font-black text-gray-700 hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700 transition active:scale-[0.97]">+ Tile</button>
+                </div>
+                <p class="text-xs text-gray-500">Height follows your free size crop. </p>
             </div>
             
             <hr class="border-gray-200">
@@ -252,31 +311,89 @@
 
     <div id="workspaceContainer" class="flex-1 h-full overflow-auto bg-gray-300 print-workspace relative z-0 cursor-grab shadow-inner">
         <div class="print-padding-wrapper min-w-max min-h-full p-10 md:p-16 flex justify-center items-start">
-            <div id="printArea" class="print-area shadow-2xl relative transition-all duration-300">
-                <div id="grid-2x2" class="id-grid" style="grid-template-columns: repeat(3, max-content);"></div>
-                <div id="grid-passport" class="id-grid" style="grid-template-columns: repeat(3, max-content);"></div>
-                <div id="grid-wallet" class="id-grid" style="grid-template-columns: repeat(3, max-content);"></div>
-                <div id="grid-1x1" class="id-grid" style="grid-template-columns: repeat(6, max-content);"></div>
-            </div>
+            <div id="pages" class="pages"></div>
         </div>
     </div>
 
     <script>
         let cropper;
-        let photos = []; // { id, name, original, src (after rotating), angle, selected, crops: { square, wallet } }
+        let photos = []; // { id, name, original, src (after rotating), angle, selected, crops: { [shape]: { image, data } } }
         let activeId = null;
         let cropShape = 'square';
         let nextPhotoId = 1;
         let addChain = Promise.resolve();
-        const cropRatios = { square: 1, wallet: 2 / 3 };
+        const cropRatios = {
+            square: 1, wallet: 2 / 3, '5x7': 5 / 7, '3R': 3.5 / 5, '6R': 6 / 8, '8R': 8 / 10, A4: 210 / 297,
+            free: NaN // no fixed shape
+        };
         const pxPerInch = 96;
 
+        // w/h: size on the sheet in inches. shape: crop to use.
+        // rotate: placed sideways to save paper. single: one photo per sheet.
+        const inch = (w, h, options) => ({ w: Math.round(w * pxPerInch), h: Math.round(h * pxPerInch), ...options });
         const sizes = {
-            '2x2': { w: 2 * pxPerInch, h: 2 * pxPerInch },
-            'passport': { w: 1.77 * pxPerInch, h: 1.37 * pxPerInch }, 
-            'wallet': { w: 2 * pxPerInch, h: 3 * pxPerInch }, 
-            '1x1': { w: 1 * pxPerInch, h: 1 * pxPerInch }
+            '2x2': inch(2, 2, { shape: 'square' }),
+            'passport': inch(1.77, 1.37, { shape: 'square', rotate: true }),
+            'wallet': inch(2, 3, { shape: 'wallet' }),
+            '1x1': inch(1, 1, { shape: 'square' }),
+            '2R': inch(2.5, 3.5, { shape: '5x7' }),
+            '3R': inch(3.5, 5, { shape: '3R' }),
+            '4R': inch(6, 4, { shape: 'wallet', rotate: true }),
+            '5R': inch(7, 5, { shape: '5x7', rotate: true }),
+            '6R': inch(6, 8, { shape: '6R' }),
+            '8R': inch(8, 10, { shape: '8R', single: true }),
+            'A4': inch(210 / 25.4, 297 / 25.4, { shape: 'A4', single: true, noCut: true })
         };
+
+        const papers = {
+            A4: { w: 210, h: 297, css: 'A4' },
+            Letter: { w: 215.9, h: 279.4, css: 'letter' }
+        };
+        const pageMargin = 38; // px, about 10mm. Same as the .print-area padding
+        let currentPaper = 'A4';
+        let queue = []; // photos on the sheets: { type, img, w, h }
+
+        // Places the photos on sheets, biggest first. Smaller photos fill the space beside and
+        // below bigger ones. Every space is a full rectangle, so all cuts are straight.
+        function renderPages() {
+            const container = document.getElementById('pages');
+            const toPx = mm => mm / 25.4 * pxPerInch;
+            // 3px (under 1 mm) of extra room lets three 2R photos fit across A4
+            const usableWidth = toPx(papers[currentPaper].w) - pageMargin * 2 + 3;
+            const usableHeight = toPx(papers[currentPaper].h) - pageMargin * 2;
+            const isSingle = item => Boolean(sizes[item.type] && sizes[item.type].single);
+            container.replaceChildren();
+
+            const newPage = (single) => {
+                const page = document.createElement('div');
+                page.className = 'print-area shadow-2xl' + (single ? ' single' : '');
+                container.appendChild(page);
+                return page;
+            };
+
+            const spaces = []; // empty rectangles: { page, x, y, w, h }
+            const items = queue.filter(item => !isSingle(item))
+                .sort((a, b) => b.h - a.h || b.w - a.w);
+
+            for (const item of items) {
+                let index = spaces.findIndex(space => item.w <= space.w && item.h <= space.h);
+                if (index < 0) {
+                    spaces.push({ page: newPage(false), x: 0, y: 0, w: usableWidth, h: usableHeight });
+                    index = spaces.length - 1;
+                }
+                const { page, x, y, w, h } = spaces[index];
+                item.img.style.position = 'absolute';
+                item.img.style.left = `${pageMargin + x}px`;
+                item.img.style.top = `${pageMargin + y}px`;
+                page.appendChild(item.img);
+                spaces.splice(index, 1,
+                    { page, x: x + item.w, y, w: w - item.w, h: item.h },
+                    { page, x, y: y + item.h, w, h: h - item.h });
+            }
+
+            queue.filter(isSingle).forEach(item => newPage(true).appendChild(item.img));
+            if (!container.children.length) newPage(false);
+        }
 
         function updateSettings() {
             const color = document.getElementById('borderColor').value;
@@ -293,18 +410,18 @@
             document.documentElement.style.setProperty('--img-brightness', `${bright}%`);
             document.documentElement.style.setProperty('--img-contrast', `${contrast}%`);
 
-            const paper = document.getElementById('paperSize').value;
-            const printArea = document.getElementById('printArea');
-            const printStyle = document.getElementById('printPageStyle');
-
-            if (paper === 'A4') {
-                printArea.style.width = '210mm';
-                printArea.style.minHeight = '297mm';
-                printStyle.innerHTML = '@page { size: A4; margin: 5mm; }';
-            } else if (paper === 'Letter') {
-                printArea.style.width = '8.5in';
-                printArea.style.minHeight = '11in';
-                printStyle.innerHTML = '@page { size: letter; margin: 5mm; }';
+            const paperSelect = document.getElementById('paperSize');
+            if (paperSelect.value !== currentPaper) {
+                if (paperSelect.value !== 'A4' && queue.some(item => item.type === 'A4')) {
+                    paperSelect.value = currentPaper;
+                    return alert('The sheet has A4 full page photos. They do not fit on Short (Letter) paper.');
+                }
+                currentPaper = paperSelect.value;
+                const paper = papers[currentPaper];
+                document.documentElement.style.setProperty('--page-w', `${paper.w}mm`);
+                document.documentElement.style.setProperty('--page-h', `${paper.h}mm`);
+                document.getElementById('printPageStyle').innerHTML = `@page { size: ${paper.css}; margin: 0; }`;
+                renderPages();
             }
         }
 
@@ -416,14 +533,7 @@
 
         function setCropShape(shape) {
             cropShape = shape;
-            document.querySelectorAll('.shape-btn').forEach(btn => {
-                const on = btn.dataset.shape === shape;
-                btn.classList.toggle('border-blue-600', on);
-                btn.classList.toggle('bg-blue-50', on);
-                btn.classList.toggle('text-blue-700', on);
-                btn.classList.toggle('border-gray-200', !on);
-                btn.classList.toggle('text-gray-500', !on);
-            });
+            document.getElementById('cropShape').value = shape;
             renderPhotos();
             startCropper();
         }
@@ -492,15 +602,12 @@
             renderPhotos();
         };
 
-        document.querySelectorAll('.shape-btn').forEach(btn => {
-            btn.onclick = () => setCropShape(btn.dataset.shape);
-        });
         setCropShape(cropShape);
 
         document.getElementById('cropBtn').onclick = () => {
             const photo = getActivePhoto();
             if (!cropper || !photo) return;
-            const canvas = cropper.getCroppedCanvas({ maxWidth: 2400, maxHeight: 2400, fillColor: '#fff' });
+            const canvas = cropper.getCroppedCanvas({ maxWidth: 3600, maxHeight: 3600, fillColor: '#fff' });
             if (!canvas) return; // photo is still loading
             photo.crops[cropShape] = {
                 image: canvas.toDataURL('image/jpeg', 1.0),
@@ -524,19 +631,26 @@
             }, 1500);
         };
 
-        // Draws the photo to fill the exact print shape (centered), turned sideways if needed
-        async function makePrintImage(photo, type) {
-            const rotate = type === 'passport';
-            const shape = type === 'wallet' ? 'wallet' : 'square';
-            const crop = photo.crops[shape] || photo.crops.square || photo.crops.wallet;
-            const source = await loadImage(crop ? crop.image : photo.src);
+        // Loads the crop to print. Free size without a crop uses the whole photo.
+        function loadPrintSource(photo, shape) {
+            let crop = photo.crops[shape];
+            if (!crop && shape !== 'free') {
+                // Use the saved crop with the closest shape
+                const gap = c => Math.abs(c.data.width / c.data.height - cropRatios[shape]);
+                crop = Object.values(photo.crops).sort((a, b) => gap(a) - gap(b))[0];
+            }
+            return loadImage(crop ? crop.image : photo.src);
+        }
 
+        // Draws the photo to fill the exact print shape (centered), turned sideways if needed
+        function makePrintImage(source, { w, h, rotate }) {
             // Upright size of the photo, before it is turned
-            const { w, h } = sizes[type];
             const ratio = rotate ? h / w : w / h;
             const cutW = Math.min(source.naturalWidth, source.naturalHeight * ratio);
             const cutH = cutW / ratio;
-            const scale = Math.min(1, 2400 / Math.max(cutW, cutH));
+            // 600 dpi for small prints, about 300 dpi for full page
+            const maxPixels = Math.min(3600, Math.max(w, h) / pxPerInch * 600);
+            const scale = Math.min(1, maxPixels / Math.max(cutW, cutH));
             const outW = Math.round(cutW * scale);
             const outH = Math.round(cutH * scale);
 
@@ -551,38 +665,92 @@
             ctx.drawImage(source,
                 (source.naturalWidth - cutW) / 2, (source.naturalHeight - cutH) / 2, cutW, cutH,
                 -outW / 2, -outH / 2, outW, outH);
-            return canvas.toDataURL('image/jpeg', 1.0);
+            return canvas.toDataURL('image/jpeg', 0.95);
         }
 
-        // Adds one copy of every ticked photo
-        function addToQueue(type) {
-            if (!photos.length) return alert('Please upload a photo first!');
+        function createSheetItem(type, source, size) {
+            const img = document.createElement('img');
+            // The extra border width is shared with the next photo, so the cut size stays exact
+            const border = size.noCut ? '0px' : 'var(--border-thickness)';
+            img.className = 'border-overlap' + (size.noCut ? ' no-cut' : '');
+            img.style.width = `calc(${size.w}px + ${border})`;
+            img.style.height = `calc(${size.h}px + ${border})`;
+            img.src = makePrintImage(source, size);
+            return { type, img, w: size.w, h: size.h };
+        }
+
+        function getTickedPhotos() {
             const selected = photos.filter(p => p.selected);
-            if (!selected.length) return alert('Please tick at least one photo first!');
+            if (!photos.length) alert('Please upload a photo first!');
+            else if (!selected.length) alert('Please tick at least one photo first!');
+            return selected;
+        }
+
+        // Returns 0 when the copies box is not valid
+        function getCopies() {
+            const copies = Number(document.getElementById('copies').value);
+            if (Number.isInteger(copies) && copies >= 1 && copies <= 100) return copies;
+            alert('Copies must be a whole number from 1 to 100.');
+            return 0;
+        }
+
+        function addCopies(item, copies) {
+            for (let i = 0; i < copies; i++) queue.push({ ...item, img: item.img.cloneNode() });
+        }
+
+        // Adds the chosen number of copies of every ticked photo
+        function addToQueue(type) {
+            const selected = getTickedPhotos();
+            if (!selected.length) return;
+            if (type === 'A4' && currentPaper !== 'A4') return alert('A4 full page needs A4 paper. Please change the Paper Size first.');
+
+            const copies = getCopies();
+            if (!copies) return;
 
             // Run one click at a time so the photos stay in order
             addChain = addChain.then(async () => {
-                const { w, h } = sizes[type];
+                const size = sizes[type];
                 for (const photo of selected) {
-                    const img = document.createElement('img');
-                    img.className = 'border-overlap';
-                    img.style.width = `${w}px`;
-                    img.style.height = `${h}px`;
-                    img.style.minWidth = `${w}px`;
-                    img.style.maxWidth = `${w}px`;
-                    img.style.objectFit = 'cover';
-                    img.src = await makePrintImage(photo, type);
-                    document.getElementById(`grid-${type}`).appendChild(img);
+                    addCopies(createSheetItem(type, await loadPrintSource(photo, size.shape), size), copies);
                 }
+                renderPages();
+            }).catch(err => alert(`Could not add photo: ${err.message}`));
+        }
+
+        // Adds the ticked photos at a chosen width. The height follows each photo's crop.
+        function addFreeSize() {
+            const selected = getTickedPhotos();
+            if (!selected.length) return;
+            const width = Number(document.getElementById('freeWidth').value);
+            // These limits fit on both A4 and Short paper
+            const maxHeight = 10.2;
+            if (!(width >= 0.5 && width <= 7.4)) return alert('Width must be from 0.5 to 7.4 inches.');
+            const copies = getCopies();
+            if (!copies) return;
+
+            addChain = addChain.then(async () => {
+                const items = [];
+                for (const photo of selected) {
+                    const source = await loadPrintSource(photo, 'free');
+                    const height = width * source.naturalHeight / source.naturalWidth;
+                    if (height > maxHeight) {
+                        return alert(`${photo.name} would be ${height.toFixed(1)} inches tall. The limit is ${maxHeight}. Please use a smaller width.`);
+                    }
+                    const w = Math.round(width * pxPerInch);
+                    const h = Math.round(height * pxPerInch);
+                    items.push(createSheetItem('free', source, { w, h }));
+                }
+                items.forEach(item => addCopies(item, copies));
+                renderPages();
             }).catch(err => alert(`Could not add photo: ${err.message}`));
         }
 
         function clearQueue() {
-            document.getElementById('grid-2x2').innerHTML = '';
-            document.getElementById('grid-passport').innerHTML = '';
-            document.getElementById('grid-wallet').innerHTML = '';
-            document.getElementById('grid-1x1').innerHTML = '';
+            queue = [];
+            renderPages();
         }
+
+        renderPages();
 
         const workspace = document.getElementById('workspaceContainer');
         let isDown = false;
