@@ -134,8 +134,22 @@
                         Upload & Crop
                     </h2>
                 </div>
-                <input type="file" id="imageInput" accept="image/*" class="w-full text-sm block text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 cursor-pointer">
+                <input type="file" id="imageInput" accept="image/*" multiple class="w-full text-sm block text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 cursor-pointer">
                 
+                <div id="photoSection" class="hidden space-y-2">
+                    <div class="flex items-center justify-between text-xs text-gray-500">
+                        <span id="photoCount"></span>
+                        <button id="toggleAllBtn" type="button" class="text-blue-600 font-semibold hover:underline"></button>
+                    </div>
+                    <div id="photoList" class="grid grid-cols-4 gap-2 max-h-48 overflow-y-auto p-1"></div>
+                    <p class="text-xs text-gray-500">Click a photo to crop it. Ticked photos are added to the sheet.</p>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2">
+                    <button type="button" data-shape="square" class="shape-btn border-2 rounded-lg py-1.5 text-xs font-bold">Square crop</button>
+                    <button type="button" data-shape="wallet" class="shape-btn border-2 rounded-lg py-1.5 text-xs font-bold">Wallet crop (2x3)</button>
+                </div>
+
                 <div class="h-64 bg-gray-50 rounded-lg overflow-hidden border border-dashed border-gray-300 shadow-inner">
                     <img id="imageToCrop" class="max-w-full">
                 </div>
@@ -245,7 +259,12 @@
 
     <script>
         let cropper;
-        let croppedImageData = null;
+        let photos = []; // { id, name, src, selected, crops: { square, wallet } }
+        let activeId = null;
+        let cropShape = 'square';
+        let nextPhotoId = 1;
+        let addChain = Promise.resolve();
+        const cropRatios = { square: 1, wallet: 2 / 3 };
         const pxPerInch = 96;
 
         const sizes = {
@@ -285,76 +304,243 @@
             }
         }
 
-        document.getElementById('imageInput').onchange = (e) => {
-            const reader = new FileReader();
-            reader.onload = (event) => {
-                const img = document.getElementById('imageToCrop');
-                img.src = event.target.result;
-                if (cropper) cropper.destroy();
-                cropper = new Cropper(img, { aspectRatio: 1, viewMode: 1 });
-                
-                document.getElementById('brightness').value = 100;
-                document.getElementById('contrast').value = 100;
-                updateSettings();
-            };
-            reader.readAsDataURL(e.target.files[0]);
+        const getActivePhoto = () => photos.find(p => p.id === activeId);
+
+        function readFile(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(reader.result);
+                reader.onerror = () => reject(reader.error);
+                reader.readAsDataURL(file);
+            });
+        }
+
+        function loadImage(src) {
+            return new Promise((resolve, reject) => {
+                const img = new Image();
+                img.onload = () => resolve(img);
+                img.onerror = () => reject(new Error('Image could not be loaded'));
+                img.src = src;
+            });
+        }
+
+        document.getElementById('imageInput').onchange = async (e) => {
+            const files = [...e.target.files];
+            e.target.value = ''; // lets the same file be picked again
+            if (!files.length) return;
+
+            const wasEmpty = photos.length === 0;
+            const failed = [];
+            let firstNew = null;
+
+            for (const file of files) {
+                try {
+                    const src = await readFile(file);
+                    await loadImage(src);
+                    const photo = { id: nextPhotoId++, name: file.name, src, selected: true, crops: {} };
+                    photos.push(photo);
+                    firstNew = firstNew || photo;
+                } catch (err) {
+                    failed.push(file.name);
+                }
+            }
+
+            if (firstNew) {
+                // These sliders affect the whole sheet, so reset them only for a fresh batch
+                if (wasEmpty) {
+                    document.getElementById('brightness').value = 100;
+                    document.getElementById('contrast').value = 100;
+                    updateSettings();
+                }
+                setActivePhoto(firstNew.id);
+            }
+            if (failed.length) alert(`Could not open: ${failed.join(', ')}`);
         };
 
+        function setActivePhoto(id) {
+            activeId = id;
+            renderPhotos();
+            startCropper();
+        }
+
+        function startCropper() {
+            if (cropper) cropper.destroy();
+            cropper = null;
+
+            const img = document.getElementById('imageToCrop');
+            const photo = getActivePhoto();
+            if (!photo) return img.removeAttribute('src');
+
+            img.src = photo.src;
+            const saved = photo.crops[cropShape];
+            cropper = new Cropper(img, {
+                aspectRatio: cropRatios[cropShape],
+                viewMode: 1,
+                data: saved ? saved.data : null
+            });
+        }
+
+        function setCropShape(shape) {
+            cropShape = shape;
+            document.querySelectorAll('.shape-btn').forEach(btn => {
+                const on = btn.dataset.shape === shape;
+                btn.classList.toggle('border-blue-600', on);
+                btn.classList.toggle('bg-blue-50', on);
+                btn.classList.toggle('text-blue-700', on);
+                btn.classList.toggle('border-gray-200', !on);
+                btn.classList.toggle('text-gray-500', !on);
+            });
+            renderPhotos();
+            startCropper();
+        }
+
+        function removePhoto(id) {
+            const index = photos.findIndex(p => p.id === id);
+            photos.splice(index, 1);
+            if (id === activeId) {
+                const next = photos[Math.min(index, photos.length - 1)];
+                setActivePhoto(next ? next.id : null);
+            } else {
+                renderPhotos();
+            }
+        }
+
+        function renderPhotos() {
+            const list = document.getElementById('photoList');
+            const selectedCount = photos.filter(p => p.selected).length;
+            document.getElementById('photoSection').classList.toggle('hidden', !photos.length);
+            document.getElementById('photoCount').innerText = `${selectedCount} of ${photos.length} ticked`;
+            document.getElementById('toggleAllBtn').innerText =
+                selectedCount === photos.length ? 'Untick all' : 'Tick all';
+
+            list.replaceChildren(...photos.map(photo => {
+                const crop = photo.crops[cropShape];
+                const item = document.createElement('div');
+                item.className = 'relative h-20 rounded-lg overflow-hidden cursor-pointer bg-gray-100 ring-2 '
+                    + (photo.id === activeId ? 'ring-blue-600' : 'ring-gray-200');
+                item.title = photo.name;
+                item.onclick = () => setActivePhoto(photo.id);
+
+                const thumb = document.createElement('img');
+                thumb.src = crop ? crop.image : photo.src;
+                thumb.alt = photo.name;
+                thumb.className = 'w-full h-full object-cover';
+
+                const tick = document.createElement('input');
+                tick.type = 'checkbox';
+                tick.checked = photo.selected;
+                tick.setAttribute('aria-label', `Include ${photo.name}`);
+                tick.className = 'absolute top-1 left-1 w-4 h-4 cursor-pointer';
+                tick.onclick = (e) => e.stopPropagation();
+                tick.onchange = () => { photo.selected = tick.checked; renderPhotos(); };
+
+                const remove = document.createElement('button');
+                remove.type = 'button';
+                remove.innerText = '×';
+                remove.setAttribute('aria-label', `Remove ${photo.name}`);
+                remove.className = 'absolute top-1 right-1 w-5 h-5 rounded-full bg-red-500 text-white text-xs font-bold leading-none';
+                remove.onclick = (e) => { e.stopPropagation(); removePhoto(photo.id); };
+
+                item.append(thumb, tick, remove);
+                if (crop) {
+                    const badge = document.createElement('span');
+                    badge.innerText = '✓ Cropped';
+                    badge.className = 'absolute bottom-0 inset-x-0 bg-green-600 text-white text-[10px] text-center font-bold';
+                    item.append(badge);
+                }
+                return item;
+            }));
+        }
+
+        document.getElementById('toggleAllBtn').onclick = () => {
+            const select = photos.some(p => !p.selected);
+            photos.forEach(p => { p.selected = select; });
+            renderPhotos();
+        };
+
+        document.querySelectorAll('.shape-btn').forEach(btn => {
+            btn.onclick = () => setCropShape(btn.dataset.shape);
+        });
+        setCropShape(cropShape);
+
         document.getElementById('cropBtn').onclick = () => {
-            if (!cropper) return;
-            croppedImageData = cropper.getCroppedCanvas().toDataURL('image/jpeg', 1.0);
-            
+            const photo = getActivePhoto();
+            if (!cropper || !photo) return;
+            const canvas = cropper.getCroppedCanvas({ maxWidth: 2400, maxHeight: 2400, fillColor: '#fff' });
+            if (!canvas) return; // photo is still loading
+            photo.crops[cropShape] = {
+                image: canvas.toDataURL('image/jpeg', 1.0),
+                data: cropper.getData()
+            };
+
+            // Move on to the next photo that still needs this crop
+            const index = photos.indexOf(photo);
+            const next = [...photos.slice(index + 1), ...photos.slice(0, index)]
+                .find(p => p.selected && !p.crops[cropShape]);
+            if (next) setActivePhoto(next.id);
+            else renderPhotos();
+
             const btn = document.getElementById('cropBtn');
-            const originalText = btn.innerText;
-            btn.innerText = "✓ Ready to Add!";
+            btn.innerText = next ? '✓ Saved! Next photo' : '✓ Ready to Add!';
             btn.classList.replace('bg-blue-600', 'bg-green-500');
-            setTimeout(() => {
-                btn.innerText = originalText;
+            clearTimeout(btn.resetTimer);
+            btn.resetTimer = setTimeout(() => {
+                btn.innerText = 'Confirm Crop';
                 btn.classList.replace('bg-green-500', 'bg-blue-600');
             }, 1500);
         };
 
+        // Draws the photo to fill the exact print shape (centered), turned sideways if needed
+        async function makePrintImage(photo, type) {
+            const rotate = type === 'passport' || type === 'wallet';
+            const shape = type === 'wallet' ? 'wallet' : 'square';
+            const crop = photo.crops[shape] || photo.crops.square || photo.crops.wallet;
+            const source = await loadImage(crop ? crop.image : photo.src);
+
+            // Upright size of the photo, before it is turned
+            const { w, h } = sizes[type];
+            const ratio = rotate ? h / w : w / h;
+            const cutW = Math.min(source.naturalWidth, source.naturalHeight * ratio);
+            const cutH = cutW / ratio;
+            const scale = Math.min(1, 2400 / Math.max(cutW, cutH));
+            const outW = Math.round(cutW * scale);
+            const outH = Math.round(cutH * scale);
+
+            const canvas = document.createElement('canvas');
+            canvas.width = rotate ? outH : outW;
+            canvas.height = rotate ? outW : outH;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#fff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.translate(canvas.width / 2, canvas.height / 2);
+            if (rotate) ctx.rotate(-Math.PI / 2);
+            ctx.drawImage(source,
+                (source.naturalWidth - cutW) / 2, (source.naturalHeight - cutH) / 2, cutW, cutH,
+                -outW / 2, -outH / 2, outW, outH);
+            return canvas.toDataURL('image/jpeg', 1.0);
+        }
+
+        // Adds one copy of every ticked photo
         function addToQueue(type) {
-            if (!croppedImageData) return alert("Please upload and confirm a crop first!");
-            
-            let targetGrid;
-            if (type === '2x2') targetGrid = document.getElementById('grid-2x2');
-            else if (type === 'passport') targetGrid = document.getElementById('grid-passport');
-            else if (type === 'wallet') targetGrid = document.getElementById('grid-wallet');
-            else if (type === '1x1') targetGrid = document.getElementById('grid-1x1');
+            if (!photos.length) return alert('Please upload a photo first!');
+            const selected = photos.filter(p => p.selected);
+            if (!selected.length) return alert('Please tick at least one photo first!');
 
-            const config = sizes[type];
-
-            const img = document.createElement('img');
-            img.className = 'border-overlap';
-            
-            img.style.width = `${config.w}px`;
-            img.style.height = `${config.h}px`;
-            img.style.minWidth = `${config.w}px`;
-            img.style.maxWidth = `${config.w}px`;
-            img.style.objectFit = 'cover';
-            img.style.display = 'block';
-
-            if (type === 'passport' || type === 'wallet') {
-                const tempImg = new Image();
-                tempImg.src = croppedImageData;
-                tempImg.onload = () => {
-                    const canvas = document.createElement('canvas');
-                    const ctx = canvas.getContext('2d');
-                    canvas.width = tempImg.width;
-                    canvas.height = tempImg.height;
-
-                    ctx.translate(canvas.width / 2, canvas.height / 2);
-                    ctx.rotate(-90 * Math.PI / 180);
-                    ctx.drawImage(tempImg, -tempImg.width / 2, -tempImg.height / 2);
-
-                    img.src = canvas.toDataURL('image/jpeg', 1.0);
-                    targetGrid.appendChild(img);
-                };
-            } else {
-                img.src = croppedImageData;
-                targetGrid.appendChild(img);
-            }
+            // Run one click at a time so the photos stay in order
+            addChain = addChain.then(async () => {
+                const { w, h } = sizes[type];
+                for (const photo of selected) {
+                    const img = document.createElement('img');
+                    img.className = 'border-overlap';
+                    img.style.width = `${w}px`;
+                    img.style.height = `${h}px`;
+                    img.style.minWidth = `${w}px`;
+                    img.style.maxWidth = `${w}px`;
+                    img.style.objectFit = 'cover';
+                    img.src = await makePrintImage(photo, type);
+                    document.getElementById(`grid-${type}`).appendChild(img);
+                }
+            }).catch(err => alert(`Could not add photo: ${err.message}`));
         }
 
         function clearQueue() {
