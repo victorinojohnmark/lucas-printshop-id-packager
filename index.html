@@ -153,6 +153,10 @@
                 <div class="h-64 bg-gray-50 rounded-lg overflow-hidden border border-dashed border-gray-300 shadow-inner">
                     <img id="imageToCrop" class="max-w-full">
                 </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <button type="button" onclick="rotateActive(-90)" class="border-2 border-gray-200 rounded-lg py-1.5 text-xs font-bold text-gray-600 hover:border-blue-400 hover:bg-blue-50 transition">↺ Rotate left</button>
+                    <button type="button" onclick="rotateActive(90)" class="border-2 border-gray-200 rounded-lg py-1.5 text-xs font-bold text-gray-600 hover:border-blue-400 hover:bg-blue-50 transition">↻ Rotate right</button>
+                </div>
                 <button id="cropBtn" class="w-full bg-blue-600 text-white py-2.5 rounded-lg font-bold hover:bg-blue-700 transition shadow-md active:scale-[0.98]">Confirm Crop</button>
             </div>
 
@@ -259,7 +263,7 @@
 
     <script>
         let cropper;
-        let photos = []; // { id, name, src, selected, crops: { square, wallet } }
+        let photos = []; // { id, name, original, src (after rotating), angle, selected, crops: { square, wallet } }
         let activeId = null;
         let cropShape = 'square';
         let nextPhotoId = 1;
@@ -337,7 +341,7 @@
                 try {
                     const src = await readFile(file);
                     await loadImage(src);
-                    const photo = { id: nextPhotoId++, name: file.name, src, selected: true, crops: {} };
+                    const photo = { id: nextPhotoId++, name: file.name, original: src, src, angle: 0, selected: true, crops: {} };
                     photos.push(photo);
                     firstNew = firstNew || photo;
                 } catch (err) {
@@ -378,6 +382,36 @@
                 viewMode: 1,
                 data: saved ? saved.data : null
             });
+        }
+
+        // Turns the open photo by 90 degrees. Its saved crops no longer match, so they are cleared.
+        function rotateActive(degrees) {
+            const photo = getActivePhoto();
+            if (!photo) return;
+            addChain = addChain.then(async () => {
+                const angle = (photo.angle + degrees + 360) % 360;
+                let src = photo.original;
+                if (angle !== 0) {
+                    // Always start from the original so quality does not drop with each turn
+                    const img = await loadImage(photo.original);
+                    const sideways = angle % 180 !== 0;
+                    const canvas = document.createElement('canvas');
+                    canvas.width = sideways ? img.naturalHeight : img.naturalWidth;
+                    canvas.height = sideways ? img.naturalWidth : img.naturalHeight;
+                    const ctx = canvas.getContext('2d');
+                    ctx.fillStyle = '#fff';
+                    ctx.fillRect(0, 0, canvas.width, canvas.height);
+                    ctx.translate(canvas.width / 2, canvas.height / 2);
+                    ctx.rotate(angle * Math.PI / 180);
+                    ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2);
+                    src = canvas.toDataURL('image/jpeg', 0.95);
+                }
+                photo.angle = angle;
+                photo.src = src;
+                photo.crops = {};
+                renderPhotos();
+                if (photo.id === activeId) startCropper();
+            }).catch(err => alert(`Could not rotate photo: ${err.message}`));
         }
 
         function setCropShape(shape) {
